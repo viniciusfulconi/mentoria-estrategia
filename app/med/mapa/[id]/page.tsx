@@ -442,6 +442,18 @@ export default function MapaDetalhe() {
               </div>
             </div>
 
+            {/* Sem as duas datas a distribuição devolve 0 tarefas e o botão fica cinza
+                sem explicação — foi assim que 11 mapas reais ficaram em rascunho. */}
+            {!bloqueado && (!dataInicio || !dataFim) && (
+              <div style={{
+                background: 'var(--purple-light)', border: '1px solid var(--purple)', borderRadius: 12,
+                padding: '12px 14px', marginBottom: 12, fontSize: 13, color: 'var(--purple-dark)',
+              }}>
+                <b>Falta definir {!dataInicio && !dataFim ? 'as datas de início e término' : !dataInicio ? 'a data de início' : 'a data de término'}.</b>{' '}
+                As tarefas só são distribuídas no calendário (e o envio só libera) depois que o período estiver preenchido.
+              </div>
+            )}
+
             {plano.sobra.length > 0 && (
               <div style={{
                 background: 'var(--amber-light)', border: '1px solid #fbbf24', borderRadius: 12,
@@ -507,7 +519,10 @@ export default function MapaDetalhe() {
                 display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
               }}>
                 <Send size={16} />
-                {enviando ? 'Enviando…' : `Enviar ${plano.agendados.length} tarefa(s) ao aluno`}
+                {enviando ? 'Enviando…'
+                  : (!dataInicio || !dataFim) ? 'Defina as datas para enviar'
+                  : plano.agendados.length === 0 ? 'Nenhuma tarefa distribuída — revise as etapas 1 e 2'
+                  : `Enviar ${plano.agendados.length} tarefa(s) ao aluno`}
               </button>
             )}
             {bloqueado && (
