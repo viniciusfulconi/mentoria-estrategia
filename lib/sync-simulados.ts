@@ -268,6 +268,19 @@ export async function importarCiclo(opts: { sheets: SheetsInput; db: Db; ciclo: 
   }
 
   for (const [concurso, ls] of porConcurso) {
+    // Idempotência: em 30/09/2026 o import do Ciclo 10 rodou duas vezes em
+    // paralelo no servidor e duplicou todas as linhas (incl. ranking). Ciclo com
+    // ranking já gravado é ciclo já importado — recusa em vez de inserir de novo.
+    const { data: jaExiste, error: errExiste } = await db.queryAll('resultados', {
+      ciclo_nome: `eq.${ciclo}`, concurso: `eq.${concurso}`, fase: 'eq.ranking', limit: '1',
+    }, 'id')
+    if (errExiste) { rep.erro = `Erro ao checar ${ciclo}/${concurso}: ${errExiste}`; return rep }
+    if (jaExiste?.length) {
+      rep.erro = `${ciclo} (${concurso}) já tem ranking gravado — import recusado para não duplicar. ` +
+        `Para atualizar notas use a sincronização (marcando o ciclo em "sobrescrever").`
+      return rep
+    }
+
     if (!dry) {
       for (const l of ls) {
         const payload: Record<string, unknown> = {}
