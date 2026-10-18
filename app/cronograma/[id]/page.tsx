@@ -40,6 +40,7 @@ export default function CronogramaAluno() {
   const [saving, setSaving]             = useState<string | null>(null)
   const [nomeAluno, setNomeAluno]       = useState('')
   const [concurso, setConcurso]         = useState<any>(null)
+  const [erroSalvar, setErroSalvar]     = useState<string | null>(null)
 
   const targetId = perfil?.papel === 'aluno' ? (perfil.aluno_id || alunoId) : alunoId
 
@@ -115,16 +116,21 @@ export default function CronogramaAluno() {
 
   async function updateStatus(subtId: string, status: string) {
     setSaving(subtId)
+    setErroSalvar(null)
     const existing = progressos[subtId]
-    if (existing) {
-      await dbUpdate('progresso_subtopicos',
-        { aluno_id: `eq.${targetId}`, subtopico_id: `eq.${subtId}` },
-        { status, updated_at: new Date().toISOString() }
-      )
+    const { error } = existing
+      ? await dbUpdate('progresso_subtopicos',
+          { aluno_id: `eq.${targetId}`, subtopico_id: `eq.${subtId}` },
+          { status, updated_at: new Date().toISOString() }
+        )
+      : await dbInsert('progresso_subtopicos', [{ aluno_id: targetId, subtopico_id: subtId, status }])
+    if (error) {
+      // Antes o erro era engolido: o select mudava na tela e voltava ao recarregar.
+      console.error('[cronograma] falha ao salvar progresso', error)
+      setErroSalvar('Não foi possível salvar. Tente novamente; se persistir, avise a coordenação.')
     } else {
-      await dbInsert('progresso_subtopicos', [{ aluno_id: targetId, subtopico_id: subtId, status }])
+      setProgressos(p => ({ ...p, [subtId]: status }))
     }
-    setProgressos(p => ({ ...p, [subtId]: status }))
     setSaving(null)
   }
 
@@ -193,6 +199,13 @@ export default function CronogramaAluno() {
       <div style={{ height: 4, background: '#F1F5F9' }}>
         <div style={{ height: '100%', width: `${pctGeral}%`, background: corPct(pctGeral), transition: 'width 0.4s' }} />
       </div>
+
+      {erroSalvar && (
+        <div role="alert" style={{ margin: '10px 16px 0', padding: '10px 14px', borderRadius: 10, background: '#FEF2F2', border: '0.5px solid #FCA5A5', color: '#B91C1C', fontSize: 12, display: 'flex', alignItems: 'center', gap: 10 }}>
+          <span style={{ flex: 1 }}>{erroSalvar}</span>
+          <button onClick={() => setErroSalvar(null)} style={{ background: 'none', border: 'none', color: '#B91C1C', cursor: 'pointer', fontSize: 14 }}>✕</button>
+        </div>
+      )}
 
       {/* Tabs de área */}
       <div style={{ display: 'flex', gap: 8, overflowX: 'auto', padding: '12px 16px', background: 'white', borderBottom: '0.5px solid rgba(0,0,0,0.06)' }}>
