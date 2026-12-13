@@ -1,6 +1,5 @@
 'use client'
 import { useState, useEffect } from 'react'
-import { supabase, dbQuery, dbInsert } from '@/lib/supabase'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 
@@ -40,26 +39,32 @@ export default function Cadastro() {
     if (form.papel === 'aluno' && vertical === 'ITA' && !form.aluno_id) { setErro('Selecione seu nome na lista.'); return }
     setLoading(true); setErro('')
 
-    const { data: authData, error: authErr } = await supabase.auth.signUp({ email: form.email, password: form.senha })
-    if (authErr) { setErro(authErr.message); setLoading(false); return }
-
-    const { error: perfilErr } = await dbInsert('perfis', [{
-      id: authData.user?.id,
-      email: form.email,
-      nome: form.nome,
-      papel: form.papel,
-      status: 'pendente',
-      vertical,
-      mentor_nome: form.papel === 'mentor' ? form.mentor_nome : null,
-      aluno_id: form.papel === 'aluno' && vertical === 'ITA' ? form.aluno_id : null,
-    }])
-
-    if (perfilErr) {
-      // Índice único uniq_perfis_aluno_id: este aluno já foi reivindicado por outro cadastro.
-      const msg = /uniq_perfis_aluno_id|duplicate key/i.test(perfilErr)
-        ? 'Este aluno já possui um cadastro vinculado. Fale com a coordenação.'
-        : perfilErr
-      setErro(msg); setLoading(false); return
+    // Conta e perfil são criados juntos no servidor. Antes eram dois passos
+    // soltos aqui e a falha do segundo deixava a conta órfã em Auth.
+    try {
+      const resp = await fetch('/api/cadastro', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          nome: form.nome,
+          email: form.email,
+          senha: form.senha,
+          papel: form.papel,
+          vertical,
+          mentor_nome: form.papel === 'mentor' ? form.mentor_nome : null,
+          aluno_id: form.papel === 'aluno' && vertical === 'ITA' ? form.aluno_id : null,
+        }),
+      })
+      const data = await resp.json().catch(() => ({}))
+      if (!resp.ok) {
+        setErro(data?.error || 'Não foi possível concluir o cadastro.')
+        setLoading(false)
+        return
+      }
+    } catch {
+      setErro('Falha de conexão. Tente novamente.')
+      setLoading(false)
+      return
     }
     router.push('/aguardando')
   }
@@ -84,7 +89,7 @@ export default function Cadastro() {
                 <button key={v} type="button" onClick={() => setVert(v)} style={{
                   flex: 1, padding: '7px 0', borderRadius: 8, border: 'none',
                   cursor: 'pointer', fontSize: 13, fontWeight: 600,
-                  fontFamily: 'DM Sans, sans-serif',
+                  
                   background: vertical === v ? 'white' : 'transparent',
                   color: vertical === v ? '#f97316' : '#888',
                   boxShadow: vertical === v ? '0 1px 4px rgba(0,0,0,0.10)' : 'none',
@@ -106,7 +111,6 @@ export default function Cadastro() {
               <option value="aluno">Aluno</option>
               <option value="mentor">Mentor</option>
               {vertical === 'ITA' && <option value="professor">Professor</option>}
-              <option value="direcao">Direção</option>
             </select>
           </div>
 

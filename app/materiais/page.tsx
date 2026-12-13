@@ -10,6 +10,7 @@ import { FolderOpen, ExternalLink, FileText } from 'lucide-react'
 // A tarefa de cada aluno aponta a lista específica; aqui fica o conjunto completo.
 const F = (id: string) => `https://drive.google.com/file/d/${id}/view`
 const PASTA = (id: string) => `https://drive.google.com/drive/folders/${id}`
+const CAD = (id: string) => `https://militares.estrategia.com/cadernos-e-simulados/cadernos/${id}`
 
 type Lista = { titulo: string; url: string }
 type Materia = { materia: string; pasta: string; listas: Lista[] }
@@ -41,20 +42,20 @@ const MATERIAS: Materia[] = [
     materia: 'Matemática',
     pasta: PASTA('1JT8uqOt5W5mMKXZBJilovMNY9M2UEvoV'),
     listas: [
-      { titulo: 'Teoria elementar dos conjuntos', url: F('1RRMOhdA9RUjQm-aL0MnG40VCMloWUhHG') },
-      { titulo: 'Sequências e progressões', url: F('1fCgQL_SZUiqwG6VV4U9o3Xh_YwZqK3-k') },
-      { titulo: 'Funções', url: F('15cfmGDyI1H6voYawPDg5CyG0B_KWNFwS') },
-      { titulo: 'Trigonometria', url: F('107YEiaXemWEWSRYuzia6IyMY9ml3Sax1') },
-      { titulo: 'Números complexos', url: F('1A2X0Ip3CM0S57pksZ0FF6j3DYhCFku11') },
-      { titulo: 'Polinômios e equações algébricas', url: F('1BHGUT9cbRq3iEXV0tqIyKvFbll1Mrr31') },
-      { titulo: 'Análise combinatória', url: F('1ETmXrtGh6W8y8KbHOfGivzRrPjlHs-bH') },
-      { titulo: 'Probabilidade', url: F('19urGyLln0oW7Eg-et9mIZyqAHJTh_Bhz') },
-      { titulo: 'Matrizes', url: F('1fJN3GY00aQA_CeciRdF0KwgMICtBTHmy') },
-      { titulo: 'Determinantes', url: F('11AKNFhG5-w4tQBnEvOQYLnBxiQ0DnM4N') },
-      { titulo: 'Sistemas lineares', url: F('1YMRgzCBSO2XJAGpdWU-OkVs7-Sre_-rx') },
-      { titulo: 'Geometria plana', url: F('1Sotnxv9ijD7FC2GDdiyQQws22E_h3lfE') },
-      { titulo: 'Geometria analítica plana', url: F('1vvXqW-xQmmuiFMz0PZc3fqcxos9l1dCa') },
-      { titulo: 'Geometria espacial', url: F('1gtS6bd87ksPSztfGpwVZIl5-49dEA-5v') },
+      { titulo: 'Teoria elementar dos conjuntos', url: CAD('b87ee571-8219-486b-8921-ffeb17c05ce7') },
+      { titulo: 'Sequências e progressões', url: CAD('89c2e465-2d8d-467f-bdd7-c0e079c48173') },
+      { titulo: 'Funções', url: CAD('1a7dbbb2-2eca-4640-ac70-9f817e6ccd27') },
+      { titulo: 'Trigonometria', url: CAD('7e742ad4-64b4-435c-9602-92b013d25343') },
+      { titulo: 'Números complexos', url: CAD('82f85bb3-0353-47fc-a711-396c216a865f') },
+      { titulo: 'Polinômios e equações algébricas', url: CAD('0de1c3c2-a1ed-4f91-a002-2fc18faf498f') },
+      { titulo: 'Análise combinatória', url: CAD('12a62d1e-cb4a-4805-ba87-1b532319dc00') },
+      { titulo: 'Probabilidade', url: CAD('b0e571ae-9bbf-4095-b391-7b6afd7038ba') },
+      { titulo: 'Matrizes', url: CAD('5bcfff6e-b945-415f-9528-cd459be1391d') },
+      { titulo: 'Determinantes', url: CAD('951591d8-4e96-4c36-b0a2-6929696eb9dd') },
+      { titulo: 'Sistemas lineares', url: CAD('a3004bdb-f19a-4001-9c34-6c9251bbcba8') },
+      { titulo: 'Geometria plana', url: CAD('56c71b54-6f20-47bb-94bc-d885dae08943') },
+      { titulo: 'Geometria analítica plana', url: CAD('8c93679f-a208-4888-8875-6ecc7d51a254') },
+      { titulo: 'Geometria espacial', url: CAD('f461ce71-a81a-4569-a2ee-8b0d737bb388') },
     ],
   },
   {

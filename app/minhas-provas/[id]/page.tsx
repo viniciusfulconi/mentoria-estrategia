@@ -49,6 +49,13 @@ export default function MinhaProva() {
   const [savingPdf, setSavingPdf] = useState(false)
   const [erroPdf, setErroPdf] = useState('')
 
+  // Redação — só em provas marcadas com tem_redacao. Independe da correção: o
+  // aluno entrega a redação mesmo sem ter corrigido a prova ainda.
+  const [enviandoRedacao, setEnviandoRedacao] = useState(false)
+  const [pdfRedacao, setPdfRedacao] = useState<File | null>(null)
+  const [savingRedacao, setSavingRedacao] = useState(false)
+  const [erroRedacao, setErroRedacao] = useState('')
+
   // Resultados
   const [rankingInfo, setRankingInfo] = useState<{ pos: number; total: number } | null>(null)
   const [rankingLoaded, setRankingLoaded] = useState(false)
@@ -129,6 +136,23 @@ export default function MinhaProva() {
     return questoesFracas(correcao.notas, questoes, topicosDB)
   }
 
+  // A linha de correcoes_prova pode já existir SEM correção nenhuma: quem entrega
+  // a redação antes de corrigir cria a linha só com pdf_redacao_url (confirmed_at
+  // NULL). Nesse caso confirmar a correção é UPDATE — um INSERT esbarraria no
+  // unique (prova_aluno_id).
+  async function gravarCorrecao(campos: Record<string, any>) {
+    if (correcao?.id) {
+      return dbUpdate('correcoes_prova', { id: `eq.${correcao.id}`, aluno_id: `eq.${targetId}` }, campos)
+    }
+    const { error } = await dbInsert('correcoes_prova', [{
+      prova_aluno_id: provaAlunoId,
+      prova_id: provaAluno.prova_id,
+      aluno_id: targetId,
+      ...campos,
+    }])
+    return { error }
+  }
+
   async function confirmarFase1() {
     const nRespondidas = Object.keys(respostasFase1).length
     if (nRespondidas < (prova?.num_questoes || 0)) {
@@ -136,13 +160,10 @@ export default function MinhaProva() {
       return
     }
     setSaving(true); setErro('')
-    const { error } = await dbInsert('correcoes_prova', [{
-      prova_aluno_id: provaAlunoId,
-      prova_id: provaAluno.prova_id,
-      aluno_id: targetId,
+    const { error } = await gravarCorrecao({
       respostas: respostasFase1,
       confirmed_at: new Date().toISOString(),
-    }])
+    })
     if (error) { setErro(error); setSaving(false); return }
     await load()
     setSaving(false)
@@ -167,14 +188,12 @@ export default function MinhaProva() {
       pdfUrl = urlData.publicUrl
     }
 
-    const { error } = await dbInsert('correcoes_prova', [{
-      prova_aluno_id: provaAlunoId,
-      prova_id: provaAluno.prova_id,
-      aluno_id: targetId,
+    const { error } = await gravarCorrecao({
       notas: notasFase2,
-      pdf_correcao_url: pdfUrl || null,
+      // Sem PDF novo numa linha que já existe, preserva o que estiver lá.
+      ...(pdfUrl ? { pdf_correcao_url: pdfUrl } : correcao?.id ? {} : { pdf_correcao_url: null }),
       confirmed_at: new Date().toISOString(),
-    }])
+    })
     if (error) { setErro(error); setSaving(false); return }
     await load()
     setSaving(false)
@@ -200,6 +219,25 @@ export default function MinhaProva() {
     setSavingPdf(false)
     setEditandoPdf(false)
     setPdfEdit(null)
+  }
+
+  // Enviar / trocar o PDF da redação. Vale a qualquer momento — antes ou depois
+  // de o aluno corrigir a prova. Se ele ainda não corrigiu, a linha de
+  // correcoes_prova nasce aqui só com a redação (confirmed_at NULL), e por isso
+  // não conta como "corrigida" em ranking nenhum.
+  async function salvarRedacao() {
+    if (!pdfRedacao) { setErroRedacao('Selecione um PDF.'); return }
+    setSavingRedacao(true); setErroRedacao('')
+    const path = `redacoes/${targetId}/${provaAlunoId}-${Date.now()}.pdf`
+    const { error: upErr } = await supabase.storage.from('provas-antigas').upload(path, pdfRedacao, { upsert: true })
+    if (upErr) { setErroRedacao('Erro ao enviar PDF: ' + upErr.message); setSavingRedacao(false); return }
+    const { data: urlData } = supabase.storage.from('provas-antigas').getPublicUrl(path)
+    const { error } = await gravarCorrecao({ pdf_redacao_url: urlData.publicUrl })
+    if (error) { setErroRedacao(error); setSavingRedacao(false); return }
+    await load()
+    setSavingRedacao(false)
+    setEnviandoRedacao(false)
+    setPdfRedacao(null)
   }
 
   if (loading) return <div style={{ padding: 40, textAlign: 'center', color: '#999' }}>Carregando...</div>
@@ -258,6 +296,99 @@ export default function MinhaProva() {
             <span style={{ fontSize: 20 }}>📘</span>
             Abrir PDF de resolução
           </a>
+        )}
+
+        {/* ── Redação: entrega do PDF ──
+            Fora do bloco `jaCorrigida` de propósito — a redação é entregue logo
+            depois da prova, muito antes de o aluno se autocorrigir. */}
+        {prova.tem_redacao && targetId && (
+          <div className="card" style={{ background: '#FFF7ED', border: '0.5px solid rgba(234,88,12,0.2)' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
+              <span style={{ fontSize: 18 }}>✍️</span>
+              <div style={{ fontSize: 13, fontWeight: 600, color: '#9A3412' }}>Redação</div>
+              {correcao?.pdf_redacao_url && (
+                <span style={{ marginLeft: 'auto', fontSize: 10, fontWeight: 600, padding: '3px 9px', borderRadius: 10, background: '#DCFCE7', color: '#14532D' }}>
+                  ✓ Enviada
+                </span>
+              )}
+            </div>
+            <div style={{ fontSize: 12, color: '#7C2D12', marginBottom: 10 }}>
+              {correcao?.pdf_redacao_url
+                ? 'Sua redação já foi entregue. Você pode trocar o arquivo se precisar.'
+                : 'Envie aqui o PDF da sua redação (foto ou digitalização da folha).'}
+            </div>
+
+            {correcao?.pdf_redacao_url && (
+              <a href={correcao.pdf_redacao_url} target="_blank" rel="noreferrer" style={{ fontSize: 12, color: '#EA580C', display: 'inline-block', marginBottom: 10, fontWeight: 500 }}>
+                📎 Ver redação enviada
+              </a>
+            )}
+
+            {!enviandoRedacao ? (
+              <div>
+                <button
+                  onClick={() => { setEnviandoRedacao(true); setErroRedacao(''); setPdfRedacao(null) }}
+                  style={{
+                    background: correcao?.pdf_redacao_url ? 'white' : '#f97316',
+                    border: correcao?.pdf_redacao_url ? '0.5px solid rgba(234,88,12,0.35)' : 'none',
+                    color: correcao?.pdf_redacao_url ? '#EA580C' : 'white',
+                    borderRadius: 10, padding: '9px 16px', fontSize: 13, fontWeight: 600,
+                    cursor: 'pointer', 
+                  }}
+                >
+                  {correcao?.pdf_redacao_url ? '🔁 Trocar PDF da redação' : '📎 Enviar PDF da redação'}
+                </button>
+              </div>
+            ) : (
+              <div>
+                <div style={{ fontSize: 11, color: '#999', marginBottom: 6 }}>Tamanho máximo: {MAX_PDF_MB} MB.</div>
+                <input
+                  type="file"
+                  accept="application/pdf"
+                  onChange={e => {
+                    const f = e.target.files?.[0] || null
+                    if (f && f.size > MAX_PDF_BYTES) {
+                      setErroRedacao(`PDF muito grande (${(f.size / 1024 / 1024).toFixed(1)} MB). O limite é ${MAX_PDF_MB} MB.`)
+                      setPdfRedacao(null)
+                      e.target.value = ''
+                      return
+                    }
+                    setErroRedacao('')
+                    setPdfRedacao(f)
+                  }}
+                  style={{ padding: '8px 0', fontSize: 13 }}
+                />
+                {pdfRedacao && <div style={{ fontSize: 11, color: '#16A34A', marginTop: 4 }}>✓ {pdfRedacao.name}</div>}
+                {erroRedacao && <div style={{ color: '#DC2626', fontSize: 12, marginTop: 6 }}>{erroRedacao}</div>}
+                <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
+                  <button
+                    onClick={salvarRedacao}
+                    disabled={savingRedacao}
+                    style={{
+                      background: '#f97316', border: 'none', color: 'white',
+                      borderRadius: 10, padding: '8px 16px', fontSize: 13, fontWeight: 600,
+                      cursor: savingRedacao ? 'default' : 'pointer', 
+                      opacity: savingRedacao ? 0.7 : 1,
+                    }}
+                  >
+                    {savingRedacao ? 'Enviando...' : 'Salvar redação'}
+                  </button>
+                  <button
+                    onClick={() => { setEnviandoRedacao(false); setPdfRedacao(null); setErroRedacao('') }}
+                    disabled={savingRedacao}
+                    style={{
+                      background: 'white', border: '0.5px solid rgba(0,0,0,0.15)', color: '#666',
+                      borderRadius: 10, padding: '8px 16px', fontSize: 13, fontWeight: 500,
+                      cursor: 'pointer', 
+                    }}
+                  >
+                    Cancelar
+                  </button>
+                </div>
+              </div>
+            )}
+            {!enviandoRedacao && erroRedacao && <div style={{ color: '#DC2626', fontSize: 12, marginTop: 6 }}>{erroRedacao}</div>}
+          </div>
         )}
 
         {/* ── JÁ CORRIGIDA: mostrar resultados ── */}
@@ -343,7 +474,7 @@ export default function MinhaProva() {
                           background: correcao.pdf_correcao_url ? 'white' : '#FFF7ED',
                           border: '0.5px solid rgba(234,88,12,0.35)', color: '#EA580C',
                           borderRadius: 10, padding: '8px 14px', fontSize: 13, fontWeight: 600,
-                          cursor: 'pointer', fontFamily: 'DM Sans, sans-serif',
+                          cursor: 'pointer', 
                         }}
                       >
                         {correcao.pdf_correcao_url ? '🔁 Trocar PDF da correção' : '📎 Anexar PDF da correção'}
@@ -379,7 +510,7 @@ export default function MinhaProva() {
                             style={{
                               background: '#f97316', border: 'none', color: 'white',
                               borderRadius: 10, padding: '8px 16px', fontSize: 13, fontWeight: 600,
-                              cursor: savingPdf ? 'default' : 'pointer', fontFamily: 'DM Sans, sans-serif',
+                              cursor: savingPdf ? 'default' : 'pointer', 
                               opacity: savingPdf ? 0.7 : 1,
                             }}
                           >
@@ -391,7 +522,7 @@ export default function MinhaProva() {
                             style={{
                               background: 'white', border: '0.5px solid rgba(0,0,0,0.15)', color: '#666',
                               borderRadius: 10, padding: '8px 16px', fontSize: 13, fontWeight: 500,
-                              cursor: 'pointer', fontFamily: 'DM Sans, sans-serif',
+                              cursor: 'pointer', 
                             }}
                           >
                             Cancelar
@@ -547,7 +678,7 @@ export default function MinhaProva() {
                           background: resposta === op.value ? op.bg : 'white',
                           color: resposta === op.value ? op.cor : '#666',
                           fontWeight: resposta === op.value ? 600 : 400,
-                          fontSize: 12, cursor: 'pointer', fontFamily: 'DM Sans, sans-serif',
+                          fontSize: 12, cursor: 'pointer', 
                           textAlign: 'left',
                         }}
                       >
@@ -623,7 +754,7 @@ export default function MinhaProva() {
                           background: nota === v ? '#f97316' : 'white',
                           color: nota === v ? 'white' : '#444',
                           fontSize: 11, fontWeight: nota === v ? 700 : 400,
-                          cursor: 'pointer', fontFamily: 'DM Sans, sans-serif',
+                          cursor: 'pointer', 
                         }}
                       >
                         {v.toFixed(1)}

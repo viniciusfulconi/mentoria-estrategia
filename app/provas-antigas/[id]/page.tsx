@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { useAuth } from '@/contexts/AuthContext'
 import { dbQuery, dbUpdate, supabase } from '@/lib/supabase'
 import { storageSafeName } from '@/lib/format'
-import { ArrowLeft, Trophy, Clock, Users, ArrowUpDown, FileText, Upload } from 'lucide-react'
+import { ArrowLeft, Trophy, Clock, Users, ArrowUpDown, FileText, Upload, PenLine } from 'lucide-react'
 import { BarChart } from '@/components/aluno/AlunoCharts'
 import { corMateria } from '@/lib/cores'
 import Nav from '@/components/Nav'
@@ -29,6 +29,7 @@ type EntradaRanking = {
   pontosSemIngles: number | null
   pontosExatas: number | null
   data_correcao: string | null
+  redacaoUrl: string | null
   porMateria: Record<string, number> | null
   chute?: number
   besteira?: number
@@ -105,6 +106,7 @@ export default function RankingProvaAntigaPage() {
   const [sortQuestoes,   setSortQuestoes]   = useState<'numero' | 'dificuldade'>('numero')
   const [uploadingRes,   setUploadingRes]   = useState(false)
   const [resErro,        setResErro]        = useState('')
+  const [salvandoRed,    setSalvandoRed]    = useState(false)
 
   // Só coordenador/direção edita (envia resolução). Mentor ITA vê tudo em modo leitura.
   const podeEditar = perfil?.papel === 'coordenador' || perfil?.papel === 'direcao'
@@ -135,6 +137,7 @@ export default function RankingProvaAntigaPage() {
       { data: correcoes },
       { data: alunos },
       { data: comentarios },
+      { data: redacoes },
     ] = await Promise.all([
       dbQuery('provas_antigas',       { id: `eq.${id}` }),
       dbQuery('questoes_prova_antiga',{ prova_id: `eq.${id}`, order: 'numero' }),
@@ -144,6 +147,9 @@ export default function RankingProvaAntigaPage() {
       // fica vazio quando o coordenador atribui a prova em lote.
       dbQuery('alunos_dados',         { order: 'nome' }, 'id_aluno,nome,mentor'),
       dbQuery('comentarios_prova',    { prova_id: `eq.${id}` }, 'prova_aluno_id'),
+      // Consulta à parte, sem o filtro de confirmed_at: quem entrega a redação
+      // não necessariamente já corrigiu a prova.
+      dbQuery('correcoes_prova',      { prova_id: `eq.${id}`, pdf_redacao_url: 'not.is.null' }, 'aluno_id,pdf_redacao_url'),
     ])
 
     const p = provaData?.[0]
@@ -172,6 +178,9 @@ export default function RankingProvaAntigaPage() {
     const correcaoMap: Record<string, any> = {}
     ;(correcoes || []).forEach((c: any) => { correcaoMap[c.aluno_id] = c })
 
+    const redacaoMap: Record<string, string> = {}
+    ;(redacoes || []).forEach((r: any) => { redacaoMap[r.aluno_id] = r.pdf_redacao_url })
+
     const nCorrigidos = (correcoes || []).length
 
     // ── Ranking ───────────────────────────────────────────────────────────────
@@ -183,6 +192,7 @@ export default function RankingProvaAntigaPage() {
         prova_aluno_id: a.id,
         mentorDoAluno: mentorMap[a.aluno_id] ?? null,
         temComentario: comComentario.has(a.id),
+        redacaoUrl: redacaoMap[a.aluno_id] ?? null,
       }
       if (!c) {
         return {
@@ -363,10 +373,22 @@ export default function RankingProvaAntigaPage() {
     setUploadingRes(false)
   }
 
+  // Liga/desliga a entrega de redação. É o que faz o botão de enviar o PDF
+  // aparecer (ou sumir) na tela do aluno em /minhas-provas/[id].
+  async function toggleTemRedacao(valor: boolean) {
+    if (!prova) return
+    setSalvandoRed(true); setResErro('')
+    const { error } = await dbUpdate('provas_antigas', { id: `eq.${prova.id}` }, { tem_redacao: valor })
+    if (error) { setResErro('Erro ao salvar: ' + error); setSalvandoRed(false); return }
+    setProva({ ...prova, tem_redacao: valor })
+    setSalvandoRed(false)
+  }
+
   if (loading || !perfil) return null
 
   const corrigidas = ranking.filter(r => r.pontos !== null)
   const pendentes  = ranking.filter(r => r.pontos === null)
+  const comRedacao = ranking.filter(r => r.redacaoUrl).length
 
   // Mentor comenta só os próprios mentorados, e só em prova discursiva — é onde
   // existe PDF de resolução para ele abrir.
@@ -493,6 +515,44 @@ export default function RankingProvaAntigaPage() {
                 )}
               </div>
             </div>
+
+            {/* ── Redação ────────────────────────────────────────────────── */}
+            {(podeEditar || prova.tem_redacao) && (
+              <>
+                <div style={{ height: 1, background: '#f1f5f9' }} />
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                    <PenLine size={16} strokeWidth={2} color="#9A3412" />
+                    <div>
+                      <div style={{ fontSize: 13, fontWeight: 700, color: '#1a1a1a' }}>Redação</div>
+                      <div style={{ fontSize: 11, color: '#94a3b8' }}>
+                        {prova.tem_redacao
+                          ? `${comRedacao} de ${ranking.length} entregaram · o PDF de cada aluno fica na coluna Redação`
+                          : 'Prova sem redação — o aluno não vê o botão de envio'}
+                      </div>
+                    </div>
+                  </div>
+                  {podeEditar ? (
+                    <button
+                      onClick={() => toggleTemRedacao(!prova.tem_redacao)}
+                      disabled={salvandoRed}
+                      style={{
+                        fontSize: 12, fontWeight: 600, padding: '5px 12px', borderRadius: 8,
+                        cursor: salvandoRed ? 'wait' : 'pointer', fontFamily: 'inherit',
+                        border: `1.5px solid ${prova.tem_redacao ? '#9A3412' : '#cbd5e1'}`,
+                        background: prova.tem_redacao ? '#fff7ed' : 'white',
+                        color: prova.tem_redacao ? '#9A3412' : '#475569',
+                      }}
+                    >
+                      {salvandoRed ? 'Salvando…' : prova.tem_redacao ? 'Desativar entrega' : 'Ativar entrega'}
+                    </button>
+                  ) : (
+                    <span style={{ fontSize: 11, color: '#94a3b8' }}>entrega liberada</span>
+                  )}
+                </div>
+              </>
+            )}
+
             {resErro && <div style={{ fontSize: 12, color: '#DC2626' }}>{resErro}</div>}
           </div>
 
@@ -577,6 +637,12 @@ export default function RankingProvaAntigaPage() {
                           <div>Total</div>
                           <div style={{ fontWeight: 400, fontSize: 10, color: '#94a3b8', marginTop: 2 }}>/{prova.num_questoes}</div>
                         </th>
+                        {prova.tem_redacao && (
+                          <th style={{ textAlign: 'center', padding: '10px 12px', fontSize: 11, fontWeight: 700, color: '#9A3412', textTransform: 'uppercase', letterSpacing: '0.06em', minWidth: 84, whiteSpace: 'nowrap', borderLeft: '1.5px solid #e2e8f0', background: '#fff7ed' }}>
+                            <div>Redação</div>
+                            <div style={{ fontWeight: 400, fontSize: 10, color: '#c2803f', marginTop: 2 }}>{comRedacao}/{ranking.length}</div>
+                          </th>
+                        )}
                       </tr>
                     </thead>
                     <tbody>
@@ -645,6 +711,17 @@ export default function RankingProvaAntigaPage() {
                                     <div style={{ fontSize: 11, fontWeight: 700, marginTop: 1, color: diffColor(entry.pct || 0) }}>{entry.pct}%</div></>
                                 : <span style={{ color: '#cbd5e1', fontSize: 13 }}>–</span>}
                             </td>
+                            {prova.tem_redacao && (
+                              <td style={{ textAlign: 'center', padding: '12px 12px', background: isPendente ? 'white' : '#fffbf5', borderLeft: '1.5px solid #f1f5f9' }}>
+                                {entry.redacaoUrl ? (
+                                  <a href={entry.redacaoUrl} target="_blank" rel="noreferrer" style={{ fontSize: 11, fontWeight: 700, color: '#EA580C', textDecoration: 'none', padding: '4px 10px', border: '1.5px solid #EA580C', borderRadius: 8, whiteSpace: 'nowrap' }}>
+                                    Abrir
+                                  </a>
+                                ) : (
+                                  <span style={{ color: '#cbd5e1', fontSize: 13 }}>–</span>
+                                )}
+                              </td>
+                            )}
                           </tr>
                         )
                       })}

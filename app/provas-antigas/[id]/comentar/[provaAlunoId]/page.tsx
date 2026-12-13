@@ -21,9 +21,9 @@ import Nav from '@/components/Nav'
 
 const TIPO_LABEL: Record<string, string> = { ime: 'IME', ita: 'ITA' }
 
-type Prova    = { id: string; nome: string; tipo: string; fase: number; num_questoes: number; modelo: string; pdf_url?: string | null }
+type Prova    = { id: string; nome: string; tipo: string; fase: number; num_questoes: number; modelo: string; pdf_url?: string | null; tem_redacao?: boolean }
 type Questao  = { numero: number; materia: string; topicos?: string[] | null }
-type Correcao = { notas?: Record<string, number> | null; pdf_correcao_url?: string | null; confirmed_at?: string | null }
+type Correcao = { notas?: Record<string, number> | null; pdf_correcao_url?: string | null; pdf_redacao_url?: string | null; confirmed_at?: string | null }
 type Aluno    = { id_aluno: string; nome: string; mentor: string | null }
 
 export default function ComentarProvaPage() {
@@ -226,6 +226,22 @@ export default function ComentarProvaPage() {
                 </span>
               )}
             </div>
+
+            {prova.tem_redacao && (
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <FileText size={16} strokeWidth={2} color="#9A3412" />
+                  <span style={{ fontSize: 13, fontWeight: 700, color: '#1a1a1a' }}>Redação do aluno</span>
+                </div>
+                {correcao?.pdf_redacao_url ? (
+                  <a href={correcao.pdf_redacao_url} target="_blank" rel="noreferrer" style={{ fontSize: 12, color: '#9A3412', textDecoration: 'none', padding: '5px 12px', border: '1.5px solid #9A3412', borderRadius: 8, fontWeight: 600 }}>
+                    Abrir PDF
+                  </a>
+                ) : (
+                  <span style={{ fontSize: 11, color: '#94a3b8' }}>o aluno ainda não entregou</span>
+                )}
+              </div>
+            )}
 
             {prova.pdf_url && (
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>

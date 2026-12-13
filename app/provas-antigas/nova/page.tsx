@@ -23,6 +23,7 @@ export default function NovaProvaAntiga() {
   const [fase, setFase] = useState('')
   const [pdfFile, setPdfFile] = useState<File | null>(null)
   const [pdfResolucaoFile, setPdfResolucaoFile] = useState<File | null>(null)
+  const [temRedacao, setTemRedacao] = useState(false)
 
   const [questoes, setQuestoes] = useState<QuestaoForm[]>([])
   const [topicosDB, setTopicosDB] = useState<any[]>([])
@@ -115,6 +116,7 @@ export default function NovaProvaAntiga() {
       modelo,
       pdf_url: pdf_url || null,
       pdf_resolucao_url: pdf_resolucao_url || null,
+      tem_redacao: temRedacao,
     }], true)
 
     if (provaErr || !provaArr?.[0]) {
@@ -215,6 +217,23 @@ export default function NovaProvaAntiga() {
             {pdfResolucaoFile && <div style={{ fontSize: 11, color: '#16A34A', marginTop: 4 }}>✓ {pdfResolucaoFile.name}</div>}
           </div>
 
+          {/* Redação: independe do modelo da prova. A de Linguagens do ITA, por
+              exemplo, é múltipla escolha e mesmo assim tem redação. */}
+          <label style={{ display: 'flex', alignItems: 'flex-start', gap: 10, cursor: 'pointer', background: temRedacao ? '#FFF7ED' : 'transparent', border: `0.5px solid ${temRedacao ? 'rgba(234,88,12,0.3)' : 'rgba(0,0,0,0.1)'}`, borderRadius: 10, padding: 12 }}>
+            <input
+              type="checkbox"
+              checked={temRedacao}
+              onChange={e => setTemRedacao(e.target.checked)}
+              style={{ margin: 0, width: 16, height: 16, marginTop: 1, flexShrink: 0 }}
+            />
+            <div>
+              <div style={{ fontSize: 13, fontWeight: 600, color: temRedacao ? '#9A3412' : '#1a1a1a' }}>Esta prova tem redação</div>
+              <div style={{ fontSize: 11, color: '#94a3b8', marginTop: 2 }}>
+                Libera para o aluno o botão de enviar o PDF da redação em “Minhas provas”.
+              </div>
+            </div>
+          </label>
+
           {erro && <div style={{ color: '#DC2626', fontSize: 13 }}>{erro}</div>}
 
           <button className="btn-primary" onClick={irParaPasso2} disabled={!config}>
@@ -299,7 +318,7 @@ export default function NovaProvaAntiga() {
                           display: 'inline-flex', alignItems: 'center', gap: 3,
                           padding: '3px 10px', borderRadius: 20, fontSize: 11,
                           border: '1px dashed rgba(0,0,0,0.2)', background: 'transparent',
-                          color: '#999', cursor: 'pointer', fontFamily: 'DM Sans, sans-serif',
+                          color: '#999', cursor: 'pointer', 
                         }}
                       >+ tópico</button>
                     )}
